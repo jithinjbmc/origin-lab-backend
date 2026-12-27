@@ -59,17 +59,19 @@ const wrap = (fn) => (req, res) =>
     if (!res.headersSent) res.status(502).json({ error: "GitHub could not be reached." });
   });
 
-/* ---------- sign-in: /auth/grants and /auth/callback/grants ---------- */
+/* ---------- sign-in: /auth/grants, returning to /auth/callback ----------
+   GitHub accepts only the callback registered for the OAuth app, which the CMS
+   login uses too. A "g." prefix on the state tells the two apart. */
 const auth = express.Router();
 const cookie = (extra) => ({ httpOnly: true, secure: SECURE, sameSite: "lax", ...extra });
 
 auth.get("/grants", (req, res) => {
   if (!key) return res.status(503).send("Sign-in is not configured.");
-  const state = crypto.randomBytes(24).toString("hex");
-  res.cookie(STATE_COOKIE, state, cookie({ maxAge: 10 * 60 * 1000, path: "/auth/callback/grants" }));
+  const state = "g." + crypto.randomBytes(24).toString("hex");
+  res.cookie(STATE_COOKIE, state, cookie({ maxAge: 10 * 60 * 1000, path: "/auth/callback" }));
   const q = new URLSearchParams({
     client_id: CLIENT_ID,
-    redirect_uri: `${SECURE ? "https" : "http"}://${req.get("host")}/auth/callback/grants`,
+    redirect_uri: `${SECURE ? "https" : "http"}://${req.get("host")}/auth/callback`,
     scope: "repo", // GitHub has no narrower OAuth scope for a private repository
     state,
     login: ADMIN,
@@ -78,10 +80,10 @@ auth.get("/grants", (req, res) => {
   res.redirect(`${WEB}/login/oauth/authorize?${q}`);
 });
 
-auth.get("/callback/grants", wrap(async (req, res) => {
+auth.get("/callback", (req, res, next) => (String(req.query.state || "").startsWith("g.") ? next() : next("route")), wrap(async (req, res) => {
   const saved = String(req.cookies?.[STATE_COOKIE] || "");
   const given = String(req.query.state || "");
-  res.clearCookie(STATE_COOKIE, cookie({ path: "/auth/callback/grants" }));
+  res.clearCookie(STATE_COOKIE, cookie({ path: "/auth/callback" }));
   if (!key || !saved || saved.length !== given.length || !crypto.timingSafeEqual(Buffer.from(saved), Buffer.from(given)))
     return res.status(403).send("This sign-in link has expired. Please start again.");
   const r = await fetch(`${WEB}/login/oauth/access_token`, {
