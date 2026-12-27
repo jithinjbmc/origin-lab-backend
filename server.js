@@ -6,10 +6,15 @@ const cookieParser=require("cookie-parser");
 const contactRoute=require("./routes/contact");
 const oauthRoute=require("./routes/oauth");
 const analyticsRoute=require("./routes/analytics");
+const grants=require("./routes/grants");
 
 const app=express();
 
 app.disable("x-powered-by");
+
+// Private grant tracker: same-origin only, so it is mounted before CORS and the small body limit.
+app.use("/auth",cookieParser(),grants.auth);
+app.use("/grants",cookieParser(),grants.app);
 
 const ALLOWED_ORIGINS=[
   process.env.ALLOWED_ORIGIN||"https://theoriginlab.in",

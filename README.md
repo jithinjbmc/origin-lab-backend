@@ -5,6 +5,8 @@ Handles two things GitHub Pages can't do on its own:
 1. **Contact form** — receives submissions from theoriginlab.in and emails them to you.
 2. **Decap CMS login** — lets you log into `/admin` on your site and edit content without touching HTML.
 
+3. **Private grant tracker** (`/grants`) — signs in one GitHub account and proxies a private repository. No extra settings are needed. Optional: `GRANTS_ADMIN` (GitHub username allowed in) and `GRANTS_REPO` (`owner/name`).
+
 ## Deploy to Render (one-time setup)
 
 1. Push this folder to a **new** GitHub repo, e.g. `origin-lab-backend` (same process as before: `git init`, `git add .`, `git commit`, `git remote add origin ...`, `git push`).
