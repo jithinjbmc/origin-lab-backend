@@ -204,6 +204,33 @@ app.delete("/api/file", wrap(async (req, res) => {
   res.status(r.ok ? 200 : 502).json({ ok: r.ok });
 }));
 
+// INR for one unit of a currency on a day. European Central Bank reference rates
+// first, then an open dataset that also covers currencies such as AED and KWD.
+const FX = process.env.GRANTS_RATE_URL || "https://api.frankfurter.dev/v1";
+const FX2 = process.env.GRANTS_RATE_URL2 || "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api";
+const rates = new Map();
+app.get("/api/rate", async (req, res) => {
+  const c = String(req.query.c || ""), d = String(req.query.d || "");
+  if (!/^[A-Z]{3}$/.test(c) || !/^20\d\d-\d\d-\d\d$/.test(d)) return res.status(400).json({ error: "Invalid currency or date." });
+  const id = c + d, l = c.toLowerCase();
+  const get = async (url, pick) => {
+    const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    const v = r.ok ? pick(await r.json()) : 0;
+    if (!(v > 0)) throw new Error("no rate");
+    return v;
+  };
+  try {
+    if (!rates.has(id)) {
+      const rate = await get(`${FX}/${d}?base=${c}&symbols=INR`, (j) => j.rates?.INR).catch(() => get(`${FX2}@${d}/v1/currencies/${l}.json`, (j) => j[l]?.inr));
+      if (rates.size > 2000) rates.clear();
+      rates.set(id, rate);
+    }
+    res.json({ rate: rates.get(id) });
+  } catch (_) {
+    res.status(502).json({ error: "The exchange rate could not be found." });
+  }
+});
+
 app.post("/logout", (req, res) => { res.clearCookie(COOKIE, cookie({ path: "/grants" })); res.json({ ok: true }); });
 
 module.exports = { auth, app };
